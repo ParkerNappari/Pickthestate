@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electoral College Simulator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🇺🇸</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --dem: #1464C0;
+  --dem-light: #2b8af0;
+  --dem-dark: #0d4a8a;
+  --rep: #CC1C1C;
+  --rep-light: #e83535;
+  --rep-dark: #8a0e0e;
+  --toss: #6B7280;
+  --toss-light: #9CA3AF;
+  --swing-glow: #F59E0B;
+  --bg: #0a0c10;
+  --bg2: #12151c;
+  --bg3: #1a1e28;
+  --bg4: #222736;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0f2f8;
+  --text2: #9ba3b8;
+  --text3: #5a6378;
+  --accent: #F59E0B;
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --font-body: 'IBM Plex Sans', sans-serif;
+  --radius: 6px;
+  --radius-lg: 10px;
+}
+.light-mode {
+  --bg: #f0f2f8;
+  --bg2: #e4e8f0;
+  --bg3: #d8dde8;
+  --bg4: #ccd3e0;
+  --border: rgba(0,0,0,0.08);
+  --border2: rgba(0,0,0,0.14);
+  --text: #0d1220;
+  --text2: #3a4560;
+  --text3: #7a88a8;
+}
+.cb-mode {
+  --dem: #0077BB;
+  --dem-light: #33A4E8;
+  --rep: #EE7733;
+  --rep-light: #FF9955;
+  --toss: #BBBBBB;
+  --swing-glow: #009988;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  transition: background .3s, color .3s;
+  overflow-x: hidden;
+}
+
+/* ===== HEADER ===== */
+header {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border2);
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.site-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  letter-spacing: .04em;
+  background: linear-gradient(90deg, var(--dem-light), #a78bfa, var(--rep-light));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.hbtn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  padding: 5px 11px;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.hbtn:hover { background: var(--bg3); color: var(--text); border-color: var(--border2); }
+.hbtn.active { background: var(--bg4); color: var(--accent); border-color: var(--accent); }
+
+/* ===== WINNER BANNER ===== */
+#winner-banner {
+  text-align: center;
+  padding: 10px 1rem;
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: .06em;
+  border-bottom: 1px solid var(--border);
+  transition: background .4s, color .4s;
+  background: var(--bg2);
+  color: var(--text2);
+}
+#winner-banner.dem { background: var(--dem-dark); color: #daeeff; }
+#winner-banner.rep { background: var(--rep-dark); color: #ffdede; }
+#winner-banner.tie { background: #2d2a10; color: var(--accent); }
+
+/* ===== SCOREBOARD ===== */
+.scoreboard {
+  display: grid;
+  grid-template-columns: 1fr 160px 1fr;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+.score-party {
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.score-party.rep { align-items: flex-end; }
+.score-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: var(--text3);
+  text-transform: uppercase;
+}
+.score-cand {
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: .04em;
+}
+.dem .score-cand { color: var(--dem-light); }
+.rep .score-cand { color: var(--rep-light); }
+.score-ev {
+  font-family: var(--font-display);
+  font-size: 54px;
+  line-height: 1;
+  letter-spacing: .02em;
+}
+.dem .score-ev { color: var(--dem-light); }
+.rep .score-ev { color: var(--rep-light); }
+.score-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 10px;
+  gap: 4px;
+}
+.threshold-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text3);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.threshold-num {
+  font-family: var(--font-display);
+  font-size: 32px;
+  color: var(--accent);
+  line-height: 1;
+}
+.undecided-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+}
+
+/* Progress bar */
+.ev-progress {
+  height: 6px;
+  background: var(--toss);
+  display: flex;
+  overflow: hidden;
+}
+.ev-bar-dem { background: var(--dem); transition: width .4s cubic-bezier(.4,0,.2,1); height: 100%; }
+.ev-bar-rep { background: var(--rep); transition: width .4s cubic-bezier(.4,0,.2,1); height: 100%; margin-left: auto; }
+
+/* ===== TOOLBAR ===== */
+.toolbar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 1.5rem;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border2);
+}
+.tbtn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .15s;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tbtn:hover { background: var(--bg3); color: var(--text); }
+.tbtn.active { background: var(--bg4); color: var(--accent); border-color: rgba(245,158,11,0.4); }
+.tbtn-icon { font-size: 13px; }
+
+/* ===== MAIN LAYOUT ===== */
+.main-layout {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 300px);
+  min-height: calc(100vh - 56px - 108px - 6px - 44px);
+}
+@media(max-width:900px){.main-layout{grid-template-columns:1fr}}
+
+/* ===== MAP ===== */
+.map-container {
+  position: relative;
+  padding: 1rem;
+  background: var(--bg);
+}
+#map-svg {
+  width: 100%;
+  display: block;
+}
+.state-path {
+  cursor: pointer;
+  stroke: var(--bg);
+  stroke-width: 0.8;
+  transition: opacity .12s;
+}
+.state-path:hover { opacity: .78; stroke-width: 1.8; stroke: rgba(255,255,255,0.5); }
+.state-path.selected { stroke: white !important; stroke-width: 2.5 !important; }
+.state-path.swing-hl { stroke: var(--swing-glow) !important; stroke-width: 2 !important; filter: drop-shadow(0 0 4px var(--swing-glow)); }
+.state-path[data-party="D"] { fill: var(--dem); }
+.state-path[data-party="R"] { fill: var(--rep); }
+.state-path[data-party="U"] { fill: var(--toss); }
+
+/* Heatmap mode overrides handled in JS */
+
+.map-legend {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text2);
+}
+.legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* State labels (EV numbers on map) */
+.state-label {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  fill: rgba(255,255,255,0.7);
+  pointer-events: none;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-weight: 500;
+}
+
+/* ===== SIDEBAR ===== */
+.sidebar {
+  border-left: 1px solid var(--border);
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  max-height: calc(100vh - 56px - 108px - 6px - 44px);
+}
+
+/* State panel */
+.state-info {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.state-info-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.state-flag {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.state-name-big {
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: .04em;
+}
+.state-abbr {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+}
+.state-ev-badge {
+  margin-left: auto;
+  background: var(--bg4);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  text-align: center;
+}
+.state-ev-badge .ev-num {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1;
+}
+.state-ev-badge .ev-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text3);
+}
+.info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.info-card {
+  background: var(--bg3);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+.info-card .ic-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.info-card .ic-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.history-table {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+}
+.history-table th {
+  text-align: left;
+  color: var(--text3);
+  font-weight: 400;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+}
+.history-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text2);
+}
+.history-table .d-win { color: var(--dem-light); }
+.history-table .r-win { color: var(--rep-light); }
+.assign-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+.assign-btn {
+  padding: 8px;
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: opacity .15s, transform .1s;
+}
+.assign-btn:hover { opacity: .85; transform: translateY(-1px); }
+.assign-btn:active { transform: scale(.97); }
+.assign-dem { background: var(--dem); color: #daeeff; }
+.assign-rep { background: var(--rep); color: #ffdede; }
+.assign-toss { background: var(--bg4); color: var(--text); border: 1px solid var(--border2); }
+.no-state-msg {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: center;
+  padding: 2rem 1rem;
+  line-height: 1.7;
+}
+
+/* Chart section */
+.chart-section {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.section-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.chart-wrap {
+  position: relative;
+  height: 160px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Scenarios */
+.scenarios-section {
+  padding: 1rem;
+  flex: 1;
+}
+.scenario-input-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.scenario-input {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  outline: none;
+}
+.scenario-input:focus { border-color: var(--accent); }
+.save-btn {
+  background: var(--accent);
+  color: #1a1000;
+  border: none;
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+.save-btn:hover { opacity: .85; }
+.scenario-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+.scenario-item:hover { border-color: var(--border2); }
+.scenario-item.active-scenario { border-color: var(--accent); }
+.scenario-item-name {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scenario-mini-scores {
+  display: flex;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  align-items: center;
+}
+.sms-d { color: var(--dem-light); }
+.sms-r { color: var(--rep-light); }
+.scenario-del {
+  background: transparent;
+  border: none;
+  color: var(--text3);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0 2px;
+  line-height: 1;
+  transition: color .15s;
+}
+.scenario-del:hover { color: var(--rep-light); }
+
+/* ===== MODAL ===== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+  max-width: 380px;
+  width: 90%;
+  transform: translateY(20px);
+  transition: transform .2s;
+}
+.modal-overlay.open .modal { transform: translateY(0); }
+.modal h2 { font-family: var(--font-display); font-size: 22px; margin-bottom: 8px; }
+.modal p { font-size: 13px; color: var(--text2); margin-bottom: 16px; line-height: 1.6; }
+.modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.modal-btn { padding: 7px 16px; border-radius: var(--radius); font-family: var(--font-mono); font-size: 12px; cursor: pointer; border: 1px solid var(--border2); background: var(--bg3); color: var(--text); transition: background .15s; }
+.modal-btn:hover { background: var(--bg4); }
+.modal-btn.primary { background: var(--dem); color: white; border-color: transparent; }
+
+/* ===== HEATMAP LEGEND ===== */
+.heatmap-legend {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  display: none;
+}
+.heatmap-legend.visible { display: block; }
+.hm-label { font-family: var(--font-mono); font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.hm-bar { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--dem), #aaaaaa, var(--rep)); }
+.hm-ends { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; color: var(--text3); margin-top: 3px; }
+
+/* Swing badge */
+.swing-badge {
+  display: inline-block;
+  background: rgba(245,158,11,0.15);
+  color: var(--swing-glow);
+  border: 1px solid rgba(245,158,11,0.3);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 2px 6px;
+  margin-top: 4px;
+  letter-spacing: .04em;
+}
+
+/* Small state insets */
+.inset-states {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+  padding: 4px 8px;
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+/* Tooltip */
+#tooltip {
+  position: fixed;
+  pointer-events: none;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  z-index: 300;
+  opacity: 0;
+  transition: opacity .1s;
+  white-space: nowrap;
+}
+#tooltip.visible { opacity: 1; }
+
+/* ===== STATUS BAR ===== */
+.status-bar {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  padding: 4px 1.5rem;
+  display: flex;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+}
+.status-item span { color: var(--text2); }
+
+/* ===== EDITABLE CANDIDATE NAMES ===== */
+.score-cand-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  border-radius: var(--radius);
+  padding: 2px 6px 2px 2px;
+  margin: 1px 0;
+  transition: background .15s;
+  border: 1.5px solid transparent;
+}
+.score-cand-wrap:hover {
+  background: rgba(255,255,255,0.07);
+  border-color: rgba(255,255,255,0.13);
+}
+.light-mode .score-cand-wrap:hover {
+  background: rgba(0,0,0,0.06);
+  border-color: rgba(0,0,0,0.13);
+}
+.edit-pencil {
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity .15s;
+  color: var(--text3);
+  flex-shrink: 0;
+}
+.score-cand-wrap:hover .edit-pencil { opacity: 1; }
+.score-cand-input {
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: .04em;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid;
+  outline: none;
+  width: 160px;
+  padding: 2px 4px;
+  color: inherit;
+}
+.dem .score-cand-input { border-color: var(--dem-light); color: var(--dem-light); }
+.rep .score-cand-input { border-color: var(--rep-light); color: var(--rep-light); }
+
+.paint-bar {
+  background: var(--bg2);
+  border-bottom: 2px solid var(--border2);
+  padding: 10px 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.paint-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.paint-options {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.paint-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 40px;
+  border: 2.5px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: .04em;
+  position: relative;
+  outline: none;
+}
+.paint-btn .paint-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.paint-btn.pb-dem {
+  background: rgba(20,100,192,0.13);
+  color: var(--dem-light);
+  border-color: transparent;
+}
+.paint-btn.pb-dem:hover {
+  background: rgba(20,100,192,0.22);
+}
+.paint-btn.pb-dem.paint-active {
+  background: rgba(20,100,192,0.28);
+  border-color: var(--dem-light);
+  box-shadow: 0 0 0 3px rgba(20,100,192,0.18);
+}
+.paint-btn.pb-rep {
+  background: rgba(204,28,28,0.13);
+  color: var(--rep-light);
+  border-color: transparent;
+}
+.paint-btn.pb-rep:hover {
+  background: rgba(204,28,28,0.22);
+}
+.paint-btn.pb-rep.paint-active {
+  background: rgba(204,28,28,0.28);
+  border-color: var(--rep-light);
+  box-shadow: 0 0 0 3px rgba(204,28,28,0.18);
+}
+.paint-btn.pb-toss {
+  background: rgba(107,114,128,0.13);
+  color: var(--toss-light);
+  border-color: transparent;
+}
+.paint-btn.pb-toss:hover {
+  background: rgba(107,114,128,0.22);
+}
+.paint-btn.pb-toss.paint-active {
+  background: rgba(107,114,128,0.28);
+  border-color: var(--toss-light);
+  box-shadow: 0 0 0 3px rgba(107,114,128,0.18);
+}
+.paint-active-indicator {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text3);
+  margin-left: 6px;
+}
+.paint-active-indicator strong {
+  font-weight: 500;
+}
+.paint-active-indicator.ind-dem strong { color: var(--dem-light); }
+.paint-active-indicator.ind-rep strong { color: var(--rep-light); }
+.paint-active-indicator.ind-toss strong { color: var(--toss-light); }
+
+/* cursor hint on map */
+#map-svg.cursor-dem { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8' fill='%231464C0' stroke='white' stroke-width='2'/%3E%3C/svg%3E") 12 12, crosshair; }
+#map-svg.cursor-rep { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8' fill='%23CC1C1C' stroke='white' stroke-width='2'/%3E%3C/svg%3E") 12 12, crosshair; }
+#map-svg.cursor-toss { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8' fill='%236B7280' stroke='white' stroke-width='2'/%3E%3C/svg%3E") 12 12, crosshair; }
+
+/* ===== MOBILE RESPONSIVE ===== */
+@media (max-width: 600px) {
+
+  /* Header */
+  header {
+    height: auto;
+    padding: 10px 1rem;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .site-title { font-size: 18px; }
+  .header-controls { gap: 4px; flex-wrap: wrap; }
+  .hbtn { padding: 4px 8px; font-size: 10px; }
+
+  /* Winner banner */
+  #winner-banner { font-size: 13px; padding: 8px; letter-spacing: .03em; line-height: 1.3; }
+
+  /* Scoreboard */
+  .scoreboard { grid-template-columns: 1fr 90px 1fr; }
+  .score-party { padding: 10px 10px; }
+  .score-label { font-size: 8px; letter-spacing: .04em; }
+  .score-cand { font-size: 13px; }
+  .score-ev { font-size: 36px; }
+  .score-center { padding: 6px 4px; }
+  .threshold-num { font-size: 22px; }
+  .undecided-count { font-size: 8px; }
+  .score-cand-input { width: 90px; font-size: 13px; }
+  .edit-pencil { font-size: 10px; }
+
+  /* Toolbar — scroll horizontally instead of wrapping */
+  .toolbar {
+    padding: 8px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .tbtn { font-size: 10px; padding: 6px 10px; white-space: nowrap; flex-shrink: 0; }
+  .toolbar-sep { display: none; }
+
+  /* Paint bar — stack vertically, hide the text indicator */
+  .paint-bar {
+    padding: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .paint-label { font-size: 9px; }
+  .paint-options { gap: 5px; flex-wrap: nowrap; }
+  .paint-btn { padding: 7px 12px; font-size: 11px; gap: 5px; }
+  .paint-btn .paint-dot { width: 10px; height: 10px; }
+  .paint-active-indicator { display: none; }
+
+  /* Main layout — single column, sidebar below map */
+  .main-layout {
+    grid-template-columns: 1fr;
+    min-height: unset;
+  }
+
+  /* Map */
+  .map-container { padding: .5rem; }
+  .map-legend {
+    bottom: 8px;
+    left: 8px;
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .legend-item { font-size: 9px; gap: 5px; }
+  .legend-swatch { width: 9px; height: 9px; }
+  .heatmap-legend { bottom: 8px; right: 8px; padding: 6px 10px; }
+  .hm-bar { width: 100px; }
+
+  /* Sidebar — horizontal scroll tabs instead of fixed column */
+  .sidebar {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    max-height: unset;
+    overflow-y: visible;
+    overflow-x: visible;
+  }
+
+  /* State panel */
+  .state-info { padding: .75rem; }
+  .state-info-header { gap: 6px; }
+  .state-flag { width: 28px; height: 28px; font-size: 14px; }
+  .state-name-big { font-size: 17px; }
+  .state-abbr { font-size: 9px; }
+  .state-ev-badge .ev-num { font-size: 18px; }
+  .state-ev-badge .ev-label { font-size: 8px; }
+  .state-ev-badge { padding: 3px 8px; }
+  .info-grid { gap: 5px; }
+  .info-card { padding: 6px 8px; }
+  .info-card .ic-label { font-size: 8px; }
+  .info-card .ic-value { font-size: 11px; }
+  .history-table { font-size: 10px; }
+  .assign-btn { padding: 7px 4px; font-size: 10px; }
+  .no-state-msg { font-size: 11px; padding: 1rem; }
+  .swing-badge { font-size: 8px; }
+
+  /* Chart section */
+  .chart-section { padding: .75rem; }
+  .chart-wrap { height: 140px; }
+  .section-title { font-size: 9px; }
+
+  /* Scenarios */
+  .scenarios-section { padding: .75rem; }
+  .scenario-input { font-size: 10px; padding: 5px 8px; }
+  .save-btn { font-size: 10px; padding: 5px 10px; }
+  .scenario-item { padding: 6px 8px; }
+  .scenario-item-name { font-size: 10px; }
+  .scenario-mini-scores { font-size: 9px; }
+
+  /* Status bar — scrollable */
+  .status-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 10px;
+    padding: 4px 1rem;
+    font-size: 9px;
+  }
+  .status-bar::-webkit-scrollbar { display: none; }
+
+  /* Modal */
+  .modal { padding: 1.25rem; }
+  .modal h2 { font-size: 18px; }
+  .modal p { font-size: 12px; }
+
+  /* Tooltip — disable on touch, it follows cursor which doesn't exist */
+  #tooltip { display: none; }
+
+  /* State info panel — show a hint on mobile about tapping */
+  .no-state-msg::after {
+    content: '\a(tap a state on the map)';
+    white-space: pre;
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    opacity: .6;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  /* Tablet: keep single column but larger than phone */
+  .main-layout { grid-template-columns: 1fr; min-height: unset; }
+  .sidebar { border-left: none; border-top: 1px solid var(--border); max-height: unset; }
+  .scoreboard { grid-template-columns: 1fr 120px 1fr; }
+  .score-ev { font-size: 44px; }
+  .toolbar { padding: 8px 1rem; flex-wrap: wrap; }
+  .paint-active-indicator { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="site-title">ELECTORAL COLLEGE SIMULATOR</div>
+  <div class="header-controls">
+    <button class="hbtn" id="btn-dark" onclick="toggleDark()">☀ Light Mode</button>
+    <button class="hbtn" id="btn-cb" onclick="toggleColorblind()">◑ Colorblind</button>
+    <button class="hbtn" id="btn-heatmap" onclick="toggleHeatmap()">⬤ Heatmap</button>
+    <button class="hbtn" onclick="showAbout()">? About</button>
+  </div>
+</header>
+
+<div id="winner-banner">CLICK STATES TO BEGIN BUILDING YOUR MAP</div>
+
+<div class="ev-progress">
+  <div class="ev-bar-dem" id="bar-dem" style="width:0%"></div>
+  <div class="ev-bar-rep" id="bar-rep" style="width:0%"></div>
+</div>
+
+<div class="scoreboard">
+  <div class="score-party dem">
+    <div class="score-label">Democratic Nominee</div>
+    <div class="score-cand-wrap" id="dem-cand-wrap" onclick="startEdit('dem')" title="Click to rename">
+      <span class="score-cand" id="dem-cand">Democrat</span>
+      <span class="edit-pencil">✎</span>
+    </div>
+    <input class="score-cand-input" id="dem-cand-input" type="text" maxlength="28" placeholder="Democrat" style="display:none" onblur="finishEdit('dem')" onkeydown="editKey(event,'dem')">
+    <div class="score-ev" id="dem-ev">0</div>
+    <div class="score-label">Electoral Votes</div>
+  </div>
+  <div class="score-center">
+    <div class="threshold-label">To Win</div>
+    <div class="threshold-num">270</div>
+    <div class="undecided-count" id="undecided-ev">538 undecided</div>
+  </div>
+  <div class="score-party rep">
+    <div class="score-label">Republican Nominee</div>
+    <div class="score-cand-wrap" id="rep-cand-wrap" onclick="startEdit('rep')" title="Click to rename">
+      <span class="score-cand" id="rep-cand">Republican</span>
+      <span class="edit-pencil">✎</span>
+    </div>
+    <input class="score-cand-input" id="rep-cand-input" type="text" maxlength="28" placeholder="Republican" style="display:none" onblur="finishEdit('rep')" onkeydown="editKey(event,'rep')">
+    <div class="score-ev" id="rep-ev">0</div>
+    <div class="score-label">Electoral Votes</div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button class="tbtn" onclick="loadElection(2020)"><span class="tbtn-icon">↺</span> 2020</button>
+  <button class="tbtn" onclick="loadElection(2016)"><span class="tbtn-icon">↺</span> 2016</button>
+  <button class="tbtn" onclick="loadElection(2024)"><span class="tbtn-icon">↺</span> 2024</button>
+  <div class="toolbar-sep"></div>
+  <button class="tbtn" id="btn-tossup" onclick="toggleTossupMode()"><span class="tbtn-icon">⚄</span> Toss-up Mode</button>
+  <button class="tbtn" id="btn-swinghl" onclick="toggleSwingHighlight()"><span class="tbtn-icon">◎</span> Swing States</button>
+  <button class="tbtn" onclick="randomize()"><span class="tbtn-icon">⚀</span> Randomize</button>
+  <button class="tbtn" onclick="resetAll()"><span class="tbtn-icon">⊘</span> Reset All</button>
+</div>
+
+<div class="paint-bar" id="paint-bar">
+  <span class="paint-label">Paint brush:</span>
+  <div class="paint-options">
+    <button class="paint-btn pb-dem paint-active" id="pb-dem" onclick="setPaint('D')" title="Select Democrat — then click states to paint them blue">
+      <span class="paint-dot" style="background:var(--dem)"></span>Democrat
+    </button>
+    <button class="paint-btn pb-rep" id="pb-rep" onclick="setPaint('R')" title="Select Republican — then click states to paint them red">
+      <span class="paint-dot" style="background:var(--rep)"></span>Republican
+    </button>
+    <button class="paint-btn pb-toss" id="pb-toss" onclick="setPaint('U')" title="Select Toss-up — then click states to mark them undecided">
+      <span class="paint-dot" style="background:var(--toss)"></span>
+      Toss-up
+    </button>
+  </div>
+  <div class="paint-active-indicator ind-dem" id="paint-indicator">
+    ← <strong>Democrat</strong> selected — click any state to paint it blue
+  </div>
+</div>
+
+<div class="main-layout">
+  <div class="map-container" id="map-container">
+    <svg id="map-svg" viewBox="0 0 960 600" role="img" aria-label="Interactive U.S. Electoral College map with 50 states clickable to assign Democratic, Republican, or toss-up status.">
+      <title>U.S. Electoral College Map</title>
+      <desc>A choropleth map of the United States showing each state colored by party affiliation for the simulated election.</desc>
+      <g id="states-layer"></g>
+      <g id="labels-layer"></g>
+    </svg>
+    <div class="map-legend" id="main-legend">
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--dem)"></div>Democrat</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--rep)"></div>Republican</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--toss)"></div>Toss-up</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--swing-glow);border-radius:50%"></div>Swing state</div>
+    </div>
+    <div class="heatmap-legend" id="heatmap-legend">
+      <div class="hm-label">Margin of Victory</div>
+      <div class="hm-bar"></div>
+      <div class="hm-ends"><span>D+30</span><span>Toss-up</span><span>R+30</span></div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="state-info" id="state-info">
+      <div class="no-state-msg">
+        Select a state on the map<br>to view details &amp; assign a party
+      </div>
+    </div>
+    <div class="chart-section">
+      <div class="section-title">Electoral Vote Split</div>
+      <div class="chart-wrap">
+        <canvas id="ev-chart" role="img" aria-label="Donut chart showing Democrat vs Republican electoral vote totals and undecided votes.">Electoral vote totals shown in scoreboard above.</canvas>
+      </div>
+    </div>
+    <div class="scenarios-section">
+      <div class="section-title">Saved Scenarios</div>
+      <div class="scenario-input-row">
+        <input class="scenario-input" id="scenario-name" type="text" placeholder="Name this scenario…" maxlength="32">
+        <button class="save-btn" onclick="saveScenario()">Save</button>
+      </div>
+      <div id="scenarios-list"></div>
+    </div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <div>States assigned: <span id="stat-assigned">0</span></div>
+  <div>D states: <span id="stat-d">0</span></div>
+  <div>R states: <span id="stat-r">0</span></div>
+  <div>Toss-ups: <span id="stat-t">50</span></div>
+  <div>Mode: <span id="stat-mode">Standard</span></div>
+</div>
+
+<footer style="background:var(--bg2);border-top:1px solid var(--border);padding:12px 1.5rem;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text3);letter-spacing:.06em;">
+  Created by <span style="color:var(--text2);font-weight:500">Parker Nappari</span>
+</footer>
+
+<div id="tooltip"></div>
+
+<div class="modal-overlay" id="about-modal">
+  <div class="modal">
+    <h2>About This Simulator</h2>
+    <p>A fully interactive Electoral College simulator. Choose a party from the <strong>Paint Brush</strong> bar, then click any state to color it. Use the toolbar to load historical results, highlight swing states, or randomize an outcome.</p>
+    <p>Historical data reflects actual election results. Swing state classification is based on recent polling competitiveness. Electoral vote totals use post-2020 census apportionment (effective 2024).</p>
+    <div class="modal-btns"><button class="modal-btn primary" onclick="closeModal()">Got it</button></div>
+  </div>
+</div>
+
+<script>
+
+const STATE_DATA = {
+  AL:{name:'Alabama',abbr:'AL',ev:9,pop:'5.1M',status:'Safe R',margin:{2024:'R+28',2020:'R+25',2016:'R+27'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  AK:{name:'Alaska',abbr:'AK',ev:3,pop:'0.7M',status:'Lean R',margin:{2024:'R+13',2020:'R+10',2016:'R+15'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  AZ:{name:'Arizona',abbr:'AZ',ev:11,pop:'7.4M',status:'Toss-up',margin:{2024:'R+5',2020:'D+0.3',2016:'R+3'},hist:{2024:'R',2020:'D',2016:'R'},swing:true},
+  AR:{name:'Arkansas',abbr:'AR',ev:6,pop:'3.0M',status:'Safe R',margin:{2024:'R+32',2020:'R+28',2016:'R+26'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  CA:{name:'California',abbr:'CA',ev:54,pop:'39.5M',status:'Safe D',margin:{2024:'D+20',2020:'D+29',2016:'D+30'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  CO:{name:'Colorado',abbr:'CO',ev:10,pop:'5.8M',status:'Lean D',margin:{2024:'D+11',2020:'D+13',2016:'D+5'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  CT:{name:'Connecticut',abbr:'CT',ev:7,pop:'3.6M',status:'Safe D',margin:{2024:'D+13',2020:'D+20',2016:'D+13'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  DE:{name:'Delaware',abbr:'DE',ev:3,pop:'1.0M',status:'Safe D',margin:{2024:'D+8',2020:'D+19',2016:'D+11'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  FL:{name:'Florida',abbr:'FL',ev:30,pop:'22.6M',status:'Lean R',margin:{2024:'R+13',2020:'R+3',2016:'R+1'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  GA:{name:'Georgia',abbr:'GA',ev:16,pop:'10.9M',status:'Toss-up',margin:{2024:'R+2',2020:'D+0.2',2016:'R+5'},hist:{2024:'R',2020:'D',2016:'R'},swing:true},
+  HI:{name:'Hawaii',abbr:'HI',ev:4,pop:'1.4M',status:'Safe D',margin:{2024:'D+21',2020:'D+29',2016:'D+32'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  ID:{name:'Idaho',abbr:'ID',ev:4,pop:'1.9M',status:'Safe R',margin:{2024:'R+29',2020:'R+30',2016:'R+32'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  IL:{name:'Illinois',abbr:'IL',ev:19,pop:'12.6M',status:'Safe D',margin:{2024:'D+11',2020:'D+17',2016:'D+17'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  IN:{name:'Indiana',abbr:'IN',ev:11,pop:'6.8M',status:'Safe R',margin:{2024:'R+18',2020:'R+16',2016:'R+19'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  IA:{name:'Iowa',abbr:'IA',ev:6,pop:'3.2M',status:'Lean R',margin:{2024:'R+13',2020:'R+8',2016:'R+10'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  KS:{name:'Kansas',abbr:'KS',ev:6,pop:'2.9M',status:'Safe R',margin:{2024:'R+20',2020:'R+15',2016:'R+21'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  KY:{name:'Kentucky',abbr:'KY',ev:8,pop:'4.5M',status:'Safe R',margin:{2024:'R+30',2020:'R+26',2016:'R+30'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  LA:{name:'Louisiana',abbr:'LA',ev:8,pop:'4.6M',status:'Safe R',margin:{2024:'R+27',2020:'R+19',2016:'R+20'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  ME:{name:'Maine',abbr:'ME',ev:4,pop:'1.4M',status:'Lean D',margin:{2024:'D+5',2020:'D+9',2016:'D+3'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  MD:{name:'Maryland',abbr:'MD',ev:10,pop:'6.2M',status:'Safe D',margin:{2024:'D+24',2020:'D+33',2016:'D+26'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  MA:{name:'Massachusetts',abbr:'MA',ev:11,pop:'7.0M',status:'Safe D',margin:{2024:'D+26',2020:'D+33',2016:'D+27'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  MI:{name:'Michigan',abbr:'MI',ev:15,pop:'10.1M',status:'Toss-up',margin:{2024:'R+1.4',2020:'D+3',2016:'R+0.2'},hist:{2024:'R',2020:'D',2016:'R'},swing:true},
+  MN:{name:'Minnesota',abbr:'MN',ev:10,pop:'5.7M',status:'Lean D',margin:{2024:'D+4',2020:'D+7',2016:'D+1.5'},hist:{2024:'D',2020:'D',2016:'D'},swing:true},
+  MS:{name:'Mississippi',abbr:'MS',ev:6,pop:'2.9M',status:'Safe R',margin:{2024:'R+18',2020:'R+16',2016:'R+18'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  MO:{name:'Missouri',abbr:'MO',ev:10,pop:'6.2M',status:'Safe R',margin:{2024:'R+20',2020:'R+15',2016:'R+19'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  MT:{name:'Montana',abbr:'MT',ev:4,pop:'1.1M',status:'Lean R',margin:{2024:'R+14',2020:'R+16',2016:'R+20'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  NE:{name:'Nebraska',abbr:'NE',ev:5,pop:'2.0M',status:'Safe R',margin:{2024:'R+18',2020:'R+19',2016:'R+25'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  NV:{name:'Nevada',abbr:'NV',ev:6,pop:'3.2M',status:'Toss-up',margin:{2024:'R+3',2020:'D+2',2016:'D+2'},hist:{2024:'R',2020:'D',2016:'D'},swing:true},
+  NH:{name:'New Hampshire',abbr:'NH',ev:4,pop:'1.4M',status:'Lean D',margin:{2024:'D+2',2020:'D+7',2016:'D+0.4'},hist:{2024:'D',2020:'D',2016:'D'},swing:true},
+  NJ:{name:'New Jersey',abbr:'NJ',ev:14,pop:'9.3M',status:'Safe D',margin:{2024:'D+6',2020:'D+16',2016:'D+14'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  NM:{name:'New Mexico',abbr:'NM',ev:5,pop:'2.1M',status:'Lean D',margin:{2024:'D+6',2020:'D+11',2016:'D+8'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  NY:{name:'New York',abbr:'NY',ev:28,pop:'19.8M',status:'Safe D',margin:{2024:'D+11',2020:'D+23',2016:'D+22'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  NC:{name:'North Carolina',abbr:'NC',ev:16,pop:'10.7M',status:'Toss-up',margin:{2024:'R+3',2020:'R+1',2016:'R+3'},hist:{2024:'R',2020:'R',2016:'R'},swing:true},
+  ND:{name:'North Dakota',abbr:'ND',ev:3,pop:'0.8M',status:'Safe R',margin:{2024:'R+32',2020:'R+33',2016:'R+36'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  OH:{name:'Ohio',abbr:'OH',ev:17,pop:'11.8M',status:'Lean R',margin:{2024:'R+11',2020:'R+8',2016:'R+8'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  OK:{name:'Oklahoma',abbr:'OK',ev:7,pop:'4.0M',status:'Safe R',margin:{2024:'R+34',2020:'R+33',2016:'R+36'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  OR:{name:'Oregon',abbr:'OR',ev:8,pop:'4.2M',status:'Lean D',margin:{2024:'D+8',2020:'D+16',2016:'D+11'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  PA:{name:'Pennsylvania',abbr:'PA',ev:19,pop:'13.1M',status:'Toss-up',margin:{2024:'R+2',2020:'D+1',2016:'R+0.7'},hist:{2024:'R',2020:'D',2016:'R'},swing:true},
+  RI:{name:'Rhode Island',abbr:'RI',ev:4,pop:'1.1M',status:'Safe D',margin:{2024:'D+17',2020:'D+21',2016:'D+16'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  SC:{name:'South Carolina',abbr:'SC',ev:9,pop:'5.2M',status:'Safe R',margin:{2024:'R+13',2020:'R+11',2016:'R+14'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  SD:{name:'South Dakota',abbr:'SD',ev:3,pop:'0.9M',status:'Safe R',margin:{2024:'R+28',2020:'R+26',2016:'R+30'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  TN:{name:'Tennessee',abbr:'TN',ev:11,pop:'7.0M',status:'Safe R',margin:{2024:'R+28',2020:'R+23',2016:'R+26'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  TX:{name:'Texas',abbr:'TX',ev:40,pop:'30.5M',status:'Lean R',margin:{2024:'R+14',2020:'R+6',2016:'R+9'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  UT:{name:'Utah',abbr:'UT',ev:6,pop:'3.4M',status:'Safe R',margin:{2024:'R+14',2020:'R+20',2016:'R+18'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  VT:{name:'Vermont',abbr:'VT',ev:3,pop:'0.6M',status:'Safe D',margin:{2024:'D+29',2020:'D+35',2016:'D+26'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  VA:{name:'Virginia',abbr:'VA',ev:13,pop:'8.7M',status:'Lean D',margin:{2024:'D+6',2020:'D+10',2016:'D+5'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  WA:{name:'Washington',abbr:'WA',ev:12,pop:'7.8M',status:'Safe D',margin:{2024:'D+15',2020:'D+19',2016:'D+16'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+  WV:{name:'West Virginia',abbr:'WV',ev:4,pop:'1.8M',status:'Safe R',margin:{2024:'R+42',2020:'R+39',2016:'R+42'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  WI:{name:'Wisconsin',abbr:'WI',ev:10,pop:'5.9M',status:'Toss-up',margin:{2024:'R+1',2020:'D+0.6',2016:'R+0.7'},hist:{2024:'R',2020:'D',2016:'R'},swing:true},
+  WY:{name:'Wyoming',abbr:'WY',ev:3,pop:'0.6M',status:'Safe R',margin:{2024:'R+44',2020:'R+43',2016:'R+46'},hist:{2024:'R',2020:'R',2016:'R'},swing:false},
+  DC:{name:'Dist. of Columbia',abbr:'DC',ev:3,pop:'0.7M',status:'Safe D',margin:{2024:'D+76',2020:'D+87',2016:'D+87'},hist:{2024:'D',2020:'D',2016:'D'},swing:false},
+};
+
+// Historical election results (state-by-state)
+const ELECTIONS = {
+  2020: {AL:'R',AK:'R',AZ:'D',AR:'R',CA:'D',CO:'D',CT:'D',DE:'D',FL:'R',GA:'D',HI:'D',ID:'R',IL:'D',IN:'R',IA:'R',KS:'R',KY:'R',LA:'R',ME:'D',MD:'D',MA:'D',MI:'D',MN:'D',MS:'R',MO:'R',MT:'R',NE:'R',NV:'D',NH:'D',NJ:'D',NM:'D',NY:'D',NC:'R',ND:'R',OH:'R',OK:'R',OR:'D',PA:'D',RI:'D',SC:'R',SD:'R',TN:'R',TX:'R',UT:'R',VT:'D',VA:'D',WA:'D',WV:'R',WI:'D',WY:'R',DC:'D'},
+  2016: {AL:'R',AK:'R',AZ:'R',AR:'R',CA:'D',CO:'D',CT:'D',DE:'D',FL:'R',GA:'R',HI:'D',ID:'R',IL:'D',IN:'R',IA:'R',KS:'R',KY:'R',LA:'R',ME:'D',MD:'D',MA:'D',MI:'R',MN:'D',MS:'R',MO:'R',MT:'R',NE:'R',NV:'D',NH:'D',NJ:'D',NM:'D',NY:'D',NC:'R',ND:'R',OH:'R',OK:'R',OR:'D',PA:'R',RI:'D',SC:'R',SD:'R',TN:'R',TX:'R',UT:'R',VT:'D',VA:'D',WA:'D',WV:'R',WI:'R',WY:'R',DC:'D'},
+  2024: {AL:'R',AK:'R',AZ:'R',AR:'R',CA:'D',CO:'D',CT:'D',DE:'D',FL:'R',GA:'R',HI:'D',ID:'R',IL:'D',IN:'R',IA:'R',KS:'R',KY:'R',LA:'R',ME:'D',MD:'D',MA:'D',MI:'R',MN:'D',MS:'R',MO:'R',MT:'R',NE:'R',NV:'R',NH:'D',NJ:'D',NM:'D',NY:'D',NC:'R',ND:'R',OH:'R',OK:'R',OR:'D',PA:'R',RI:'D',SC:'R',SD:'R',TN:'R',TX:'R',UT:'R',VT:'D',VA:'D',WA:'D',WV:'R',WI:'R',WY:'R',DC:'D'},
+};
+
+
+const MARGINS = {
+  AL:-28,AK:-13,AZ:-5,AR:-32,CA:20,CO:11,CT:13,DE:8,FL:-13,GA:-2,HI:21,ID:-29,IL:11,IN:-18,IA:-13,KS:-20,KY:-30,LA:-27,ME:5,MD:24,MA:26,MI:-1,MN:4,MS:-18,MO:-20,MT:-14,NE:-18,NV:-3,NH:2,NJ:6,NM:6,NY:11,NC:-3,ND:-32,OH:-11,OK:-34,OR:8,PA:-2,RI:17,SC:-13,SD:-28,TN:-28,TX:-14,UT:-14,VT:29,VA:6,WA:15,WV:-42,WI:-1,WY:-44,DC:76
+};
+
+
+let assignments = {};  
+let selectedState = null;
+let paintColor = 'D';  
+let tossupMode = false;
+let swingHighlight = false;
+let heatmapMode = false;
+let darkMode = true;
+let cbMode = false;
+let scenarios = JSON.parse(localStorage.getItem('ec_scenarios') || '[]');
+let activeScenarioId = null;
+let evChart = null;
+let svgFeatures = {};  
+let stateNameMap = {}; 
+let demName = 'Democrat';
+let repName = 'Republican';
+
+
+Object.keys(STATE_DATA).forEach(a => { assignments[a] = 'U'; });
+
+
+async function initMap() {
+  const svg = d3.select('#map-svg');
+  const statesLayer = svg.select('#states-layer');
+  const labelsLayer = svg.select('#labels-layer');
+
+  const us = await d3.json('https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json');
+
+  // Build fips->abbr map
+  const fipsMap = {
+    '01':'AL','02':'AK','04':'AZ','05':'AR','06':'CA','08':'CO','09':'CT','10':'DE',
+    '11':'DC','12':'FL','13':'GA','15':'HI','16':'ID','17':'IL','18':'IN','19':'IA',
+    '20':'KS','21':'KY','22':'LA','23':'ME','24':'MD','25':'MA','26':'MI','27':'MN',
+    '28':'MS','29':'MO','30':'MT','31':'NE','32':'NV','33':'NH','34':'NJ','35':'NM',
+    '36':'NY','37':'NC','38':'ND','39':'OH','40':'OK','41':'OR','42':'PA','44':'RI',
+    '45':'SC','46':'SD','47':'TN','48':'TX','49':'UT','50':'VT','51':'VA','53':'WA',
+    '54':'WV','55':'WI','56':'WY'
+  };
+
+  const projection = d3.geoAlbersUsa().scale(1100).translate([480, 300]);
+  const path = d3.geoPath().projection(projection);
+
+  const features = topojson.feature(us, us.objects.states).features;
+
+  features.forEach(f => {
+    const fips = String(f.id).padStart(2,'0');
+    const abbr = fipsMap[fips];
+    if (!abbr) return;
+    stateNameMap[f.id] = abbr;
+
+    const el = statesLayer.append('path')
+      .datum(f)
+      .attr('d', path)
+      .attr('class', 'state-path')
+      .attr('data-abbr', abbr)
+      .attr('data-party', 'U')
+      .on('click', () => handleStateClick(abbr))
+      .on('touchend', (event) => { event.preventDefault(); handleStateClick(abbr); showStatePanel(abbr); })
+      .on('mousemove', (event) => showTooltip(event, abbr))
+      .on('mouseleave', hideTooltip);
+
+    svgFeatures[abbr] = el;
+
+    // Label
+    const centroid = path.centroid(f);
+    if (centroid && !isNaN(centroid[0])) {
+      labelsLayer.append('text')
+        .attr('class', 'state-label')
+        .attr('x', centroid[0])
+        .attr('y', centroid[1])
+        .text(STATE_DATA[abbr]?.ev || '');
+    }
+  });
+
+  updateColors();
+  initChart();
+  renderScenarios();
+  // Set initial cursor
+  document.getElementById('map-svg').className = 'cursor-dem';
+}
+
+// ===== CANDIDATE NAME EDITING =====
+function startEdit(side) {
+  const wrap = document.getElementById(side + '-cand-wrap');
+  const span = document.getElementById(side + '-cand');
+  const input = document.getElementById(side + '-cand-input');
+  wrap.style.display = 'none';
+  input.style.display = '';
+  input.value = side === 'dem' ? demName : repName;
+  input.focus();
+  input.select();
+}
+
+function finishEdit(side) {
+  const wrap = document.getElementById(side + '-cand-wrap');
+  const span = document.getElementById(side + '-cand');
+  const input = document.getElementById(side + '-cand-input');
+  const raw = input.value.trim();
+  const val = raw || (side === 'dem' ? 'Democrat' : 'Republican');
+  if (side === 'dem') demName = val;
+  else repName = val;
+  span.textContent = val;
+  input.style.display = 'none';
+  wrap.style.display = '';
+  // Refresh everywhere names appear
+  updateScoreboard();
+  setPaint(paintColor);
+  if (selectedState) showStatePanel(selectedState);
+  // Update paint bar button labels
+  document.getElementById('pb-dem').innerHTML = `<span class="paint-dot" style="background:var(--dem)"></span>${demName}`;
+  document.getElementById('pb-rep').innerHTML = `<span class="paint-dot" style="background:var(--rep)"></span>${repName}`;
+}
+
+function editKey(event, side) {
+  if (event.key === 'Enter') finishEdit(side);
+  if (event.key === 'Escape') {
+    const wrap = document.getElementById(side + '-cand-wrap');
+    const input = document.getElementById(side + '-cand-input');
+    input.style.display = 'none';
+    wrap.style.display = '';
+  }
+}
+
+function setPaint(party) {
+  paintColor = party;
+  document.getElementById('pb-dem').classList.toggle('paint-active', party === 'D');
+  document.getElementById('pb-rep').classList.toggle('paint-active', party === 'R');
+  document.getElementById('pb-toss').classList.toggle('paint-active', party === 'U');
+  const ind = document.getElementById('paint-indicator');
+  const labels = {D: demName, R: repName, U:'Toss-up'};
+  const colors = {D:'ind-dem', R:'ind-rep', U:'ind-toss'};
+  const hints = {D:'blue', R:'red', U:'gray'};
+  ind.className = 'paint-active-indicator ' + colors[party];
+  ind.innerHTML = `← <strong>${labels[party]}</strong> selected — click any state to paint it ${hints[party]}`;
+  const svg = document.getElementById('map-svg');
+  svg.className = party === 'D' ? 'cursor-dem' : party === 'R' ? 'cursor-rep' : 'cursor-toss';
+}
+
+function handleStateClick(abbr) {
+  assignments[abbr] = paintColor;
+  updateColors();
+  updateScoreboard();
+  showStatePanel(abbr);
+  updateChart();
+}
+
+function showStatePanel(abbr) {
+  const d = STATE_DATA[abbr];
+  if (!d) return;
+  selectedState = abbr;
+
+
+  Object.keys(svgFeatures).forEach(a => {
+    svgFeatures[a].classed('selected', a === abbr);
+  });
+
+  const party = assignments[abbr];
+  const partyLabel = party === 'D' ? '<span style="color:var(--dem-light)">Democrat</span>'
+    : party === 'R' ? '<span style="color:var(--rep-light)">Republican</span>'
+    : '<span style="color:var(--toss-light)">Toss-up</span>';
+
+  const swing = d.swing ? '<div class="swing-badge">⬥ SWING STATE</div>' : '';
+
+  const histRows = ['2024','2020','2016'].map(yr => {
+    const r = d.hist[yr];
+    const cls = r === 'D' ? 'd-win' : 'r-win';
+    const label = r === 'D' ? 'Democrat' : 'Republican';
+    const margin = d.margin[yr] || '';
+    return `<tr><td>${yr}</td><td class="${cls}">${label}</td><td>${margin}</td></tr>`;
+  }).join('');
+
+  document.getElementById('state-info').innerHTML = `
+    <div class="state-info-header">
+      <div class="state-flag">${getFlagEmoji(abbr)}</div>
+      <div>
+        <div class="state-name-big">${d.name}</div>
+        <div class="state-abbr">${d.abbr} · ${d.pop}</div>
+        ${swing}
+      </div>
+      <div class="state-ev-badge">
+        <div class="ev-num">${d.ev}</div>
+        <div class="ev-label">EV</div>
+      </div>
+    </div>
+    <div class="info-grid">
+      <div class="info-card">
+        <div class="ic-label">Current</div>
+        <div class="ic-value">${partyLabel}</div>
+      </div>
+      <div class="info-card">
+        <div class="ic-label">Status</div>
+        <div class="ic-value" style="color:${statusColor(d.status)}">${d.status}</div>
+      </div>
+    </div>
+    <div class="section-title" style="margin-bottom:6px">Historical Results</div>
+    <table class="history-table">
+      <thead><tr><th>Year</th><th>Winner</th><th>Margin</th></tr></thead>
+      <tbody>${histRows}</tbody>
+    </table>
+    <div class="assign-btns">
+      <button class="assign-btn assign-dem" onclick="assignState('${abbr}','D')">${demName}</button>
+      <button class="assign-btn assign-rep" onclick="assignState('${abbr}','R')">${repName}</button>
+      <button class="assign-btn assign-toss" onclick="assignState('${abbr}','U')">Toss-up</button>
+    </div>
+  `;
+
+  // (no auto-scroll — user stays where they are)
+}
+
+function assignState(abbr, party) {
+  assignments[abbr] = party;
+  updateColors();
+  updateScoreboard();
+  showStatePanel(abbr);
+  updateChart();
+}
+
+function getFlagEmoji(abbr) {
+  const emojis = {AL:'🌲',AK:'❄',AZ:'🌵',AR:'🌾',CA:'🌉',CO:'⛰',CT:'🏛',DE:'⚓',FL:'🌴',GA:'🍑',HI:'🌺',ID:'🥔',IL:'🏙',IN:'🏁',IA:'🌽',KS:'🌾',KY:'🐎',LA:'🎷',ME:'🦞',MD:'🦀',MA:'⛵',MI:'🚗',MN:'❄',MS:'🎸',MO:'🎡',MT:'🐻',NE:'🌽',NV:'🎰',NH:'🍂',NJ:'🗽',NM:'🌶',NY:'🗽',NC:'🌲',ND:'🌾',OH:'🎡',OK:'🛢',OR:'🌲',PA:'🔔',RI:'⚓',SC:'🌊',SD:'🦅',TN:'🎸',TX:'⭐',UT:'🏜',VT:'🍁',VA:'🏛',WA:'☕',WV:'⛏',WI:'🧀',WY:'🏔',DC:'🏛'};
+  return emojis[abbr] || '🏛';
+}
+
+function statusColor(status) {
+  if (status.includes('Safe D')) return 'var(--dem-light)';
+  if (status.includes('Lean D')) return '#64a8ff';
+  if (status.includes('Safe R')) return 'var(--rep-light)';
+  if (status.includes('Lean R')) return '#ff7a7a';
+  return 'var(--swing-glow)';
+}
+
+
+function updateColors() {
+  const root = document.documentElement;
+  const demColor = getComputedStyle(root).getPropertyValue('--dem').trim() || '#1464C0';
+  const repColor = getComputedStyle(root).getPropertyValue('--rep').trim() || '#CC1C1C';
+  const tossColor = getComputedStyle(root).getPropertyValue('--toss').trim() || '#6B7280';
+
+  Object.keys(svgFeatures).forEach(abbr => {
+    const el = svgFeatures[abbr];
+    const party = assignments[abbr] || 'U';
+    el.attr('data-party', party);
+
+    if (heatmapMode) {
+      const margin = MARGINS[abbr] || 0;
+      el.attr('fill', heatmapColor(margin));
+    } else {
+      el.attr('fill', party === 'D' ? 'var(--dem)' : party === 'R' ? 'var(--rep)' : 'var(--toss)');
+    }
+
+  
+    const isSwing = STATE_DATA[abbr]?.swing;
+    if (swingHighlight && isSwing) {
+      el.classed('swing-hl', true);
+    } else {
+      el.classed('swing-hl', false);
+    }
+  });
+}
+
+function heatmapColor(margin) {
+
+  const clamped = Math.max(-30, Math.min(30, margin));
+  if (clamped > 0) {
+    const t = clamped / 30;
+    return d3.interpolateRgb('#888888', '#1464C0')(t);
+  } else if (clamped < 0) {
+    const t = (-clamped) / 30;
+    return d3.interpolateRgb('#888888', '#CC1C1C')(t);
+  }
+  return '#888888';
+}
+
+
+function updateScoreboard() {
+  let dem = 0, rep = 0, und = 0;
+  let dCount = 0, rCount = 0, tCount = 0;
+  Object.keys(STATE_DATA).forEach(abbr => {
+    const ev = STATE_DATA[abbr].ev;
+    const p = assignments[abbr];
+    if (p === 'D') { dem += ev; dCount++; }
+    else if (p === 'R') { rep += ev; rCount++; }
+    else { und += ev; tCount++; }
+  });
+
+  document.getElementById('dem-ev').textContent = dem;
+  document.getElementById('rep-ev').textContent = rep;
+  document.getElementById('undecided-ev').textContent = und + ' undecided';
+
+  const banner = document.getElementById('winner-banner');
+  const total = 538;
+  document.getElementById('bar-dem').style.width = (dem/total*100) + '%';
+  document.getElementById('bar-rep').style.width = (rep/total*100) + '%';
+
+  document.getElementById('stat-assigned').textContent = dCount + rCount;
+  document.getElementById('stat-d').textContent = dCount;
+  document.getElementById('stat-r').textContent = rCount;
+  document.getElementById('stat-t').textContent = tCount;
+
+  const dLabel = demName.toUpperCase();
+  const rLabel = repName.toUpperCase();
+
+  if (dem >= 270) {
+    banner.textContent = '🗳 ' + dLabel + ' WINS — ' + dem + ' ELECTORAL VOTES';
+    banner.className = 'dem';
+  } else if (rep >= 270) {
+    banner.textContent = '🗳 ' + rLabel + ' WINS — ' + rep + ' ELECTORAL VOTES';
+    banner.className = 'rep';
+  } else if (dem === rep && dem > 0) {
+    banner.textContent = '⚖ ELECTORAL TIE — ' + dem + ' vs ' + rep;
+    banner.className = 'tie';
+  } else if (dem === 0 && rep === 0) {
+    banner.textContent = 'CLICK STATES TO BEGIN BUILDING YOUR MAP';
+    banner.className = '';
+  } else if (dem > rep) {
+    banner.textContent = dLabel + ' LEADING — ' + dem + ' to ' + rep + ' | Need ' + (270-dem) + ' more';
+    banner.className = '';
+  } else {
+    banner.textContent = rLabel + ' LEADING — ' + rep + ' to ' + dem + ' | Need ' + (270-rep) + ' more';
+    banner.className = '';
+  }
+}
+
+// ===== CHART =====
+function initChart() {
+  const ctx = document.getElementById('ev-chart').getContext('2d');
+  evChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Democrat', 'Republican', 'Undecided'],
+      datasets: [{
+        data: [0, 0, 538],
+        backgroundColor: ['#1464C0', '#CC1C1C', '#6B7280'],
+        borderWidth: 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.label}: ${ctx.raw} EV`
+          }
+        }
+      }
+    }
+  });
+}
+
+function updateChart() {
+  if (!evChart) return;
+  let dem = 0, rep = 0;
+  Object.keys(STATE_DATA).forEach(abbr => {
+    const ev = STATE_DATA[abbr].ev;
+    const p = assignments[abbr];
+    if (p === 'D') dem += ev;
+    else if (p === 'R') rep += ev;
+  });
+  const und = 538 - dem - rep;
+  evChart.data.datasets[0].data = [dem, rep, und];
+  evChart.data.datasets[0].backgroundColor = [
+    cbMode ? '#0077BB' : '#1464C0',
+    cbMode ? '#EE7733' : '#CC1C1C',
+    '#6B7280'
+  ];
+  evChart.update();
+}
+
+// ===== TOOLBAR ACTIONS =====
+function loadElection(year) {
+  const data = ELECTIONS[year];
+  if (!data) return;
+  Object.keys(STATE_DATA).forEach(abbr => {
+    assignments[abbr] = data[abbr] || 'U';
+  });
+  updateColors();
+  updateScoreboard();
+  updateChart();
+  if (selectedState) showStatePanel(selectedState);
+}
+
+function toggleTossupMode() {
+  tossupMode = !tossupMode;
+  document.getElementById('btn-tossup').classList.toggle('active', tossupMode);
+  document.getElementById('stat-mode').textContent = tossupMode ? 'Toss-up' : 'Standard';
+  if (tossupMode) applyTossupMode();
+}
+
+function applyTossupMode() {
+
+  Object.keys(STATE_DATA).forEach(abbr => {
+    const d = STATE_DATA[abbr];
+    if (d.swing) {
+      assignments[abbr] = Math.random() < 0.5 ? 'D' : 'R';
+    } else {
+   
+      const s = d.status;
+      if (s.includes('Safe D') || s.includes('Lean D')) assignments[abbr] = 'D';
+      else if (s.includes('Safe R') || s.includes('Lean R')) assignments[abbr] = 'R';
+    }
+  });
+  updateColors();
+  updateScoreboard();
+  updateChart();
+}
+
+function toggleSwingHighlight() {
+  swingHighlight = !swingHighlight;
+  document.getElementById('btn-swinghl').classList.toggle('active', swingHighlight);
+  updateColors();
+}
+
+function toggleHeatmap() {
+  heatmapMode = !heatmapMode;
+  document.getElementById('btn-heatmap').classList.toggle('active', heatmapMode);
+  document.getElementById('heatmap-legend').classList.toggle('visible', heatmapMode);
+  updateColors();
+}
+
+function randomize() {
+  const parties = ['D','R','U','U'];
+  Object.keys(STATE_DATA).forEach(abbr => {
+    assignments[abbr] = parties[Math.floor(Math.random()*3)];
+  });
+  updateColors();
+  updateScoreboard();
+  updateChart();
+}
+
+function resetAll() {
+  Object.keys(STATE_DATA).forEach(abbr => { assignments[abbr] = 'U'; });
+  updateColors();
+  updateScoreboard();
+  updateChart();
+  document.getElementById('state-info').innerHTML = '<div class="no-state-msg">Select a state on the map<br>to view details &amp; assign a party</div>';
+  selectedState = null;
+  Object.values(svgFeatures).forEach(el => el.classed('selected', false));
+}
+
+function toggleDark() {
+  darkMode = !darkMode;
+  document.body.classList.toggle('light-mode', !darkMode);
+  document.getElementById('btn-dark').textContent = darkMode ? '☀ Light Mode' : '☾ Dark Mode';
+}
+
+function toggleColorblind() {
+  cbMode = !cbMode;
+  document.body.classList.toggle('cb-mode', cbMode);
+  document.getElementById('btn-cb').classList.toggle('active', cbMode);
+  updateColors();
+  updateChart();
+}
+
+
+function showTooltip(event, abbr) {
+  const d = STATE_DATA[abbr];
+  if (!d) return;
+  const p = assignments[abbr];
+  const party = p === 'D' ? 'Democrat' : p === 'R' ? 'Republican' : 'Toss-up';
+  const tip = document.getElementById('tooltip');
+  tip.textContent = `${d.name} · ${d.ev} EV · ${party}`;
+  tip.classList.add('visible');
+  tip.style.left = (event.clientX + 12) + 'px';
+  tip.style.top = (event.clientY - 28) + 'px';
+}
+function hideTooltip() {
+  document.getElementById('tooltip').classList.remove('visible');
+}
+
+
+function saveScenario() {
+  const name = document.getElementById('scenario-name').value.trim() || 'Unnamed Scenario';
+  let dem = 0, rep = 0;
+  Object.keys(STATE_DATA).forEach(a => {
+    if (assignments[a]==='D') dem += STATE_DATA[a].ev;
+    if (assignments[a]==='R') rep += STATE_DATA[a].ev;
+  });
+  const scenario = {
+    id: Date.now(),
+    name,
+    assignments: {...assignments},
+    dem, rep,
+    date: new Date().toLocaleDateString()
+  };
+  scenarios.unshift(scenario);
+  if (scenarios.length > 10) scenarios.pop();
+  localStorage.setItem('ec_scenarios', JSON.stringify(scenarios));
+  document.getElementById('scenario-name').value = '';
+  activeScenarioId = scenario.id;
+  renderScenarios();
+}
+
+function loadScenario(id) {
+  const s = scenarios.find(x => x.id === id);
+  if (!s) return;
+  activeScenarioId = id;
+  Object.assign(assignments, s.assignments);
+  updateColors();
+  updateScoreboard();
+  updateChart();
+  if (selectedState) showStatePanel(selectedState);
+  renderScenarios();
+}
+
+function deleteScenario(id, event) {
+  event.stopPropagation();
+  scenarios = scenarios.filter(x => x.id !== id);
+  localStorage.setItem('ec_scenarios', JSON.stringify(scenarios));
+  if (activeScenarioId === id) activeScenarioId = null;
+  renderScenarios();
+}
+
+function renderScenarios() {
+  const container = document.getElementById('scenarios-list');
+  if (scenarios.length === 0) {
+    container.innerHTML = '<div style="font-family:var(--font-mono);font-size:11px;color:var(--text3);text-align:center;padding:1rem">No saved scenarios yet</div>';
+    return;
+  }
+  container.innerHTML = scenarios.map(s => `
+    <div class="scenario-item ${s.id === activeScenarioId ? 'active-scenario' : ''}" onclick="loadScenario(${s.id})">
+      <div class="scenario-item-name">${s.name}</div>
+      <div class="scenario-mini-scores">
+        <span class="sms-d">${s.dem}D</span>
+        <span style="color:var(--text3)">·</span>
+        <span class="sms-r">${s.rep}R</span>
+      </div>
+      <button class="scenario-del" onclick="deleteScenario(${s.id}, event)" title="Delete">×</button>
+    </div>
+  `).join('');
+}
+
+// ===== MODALS =====
+function showAbout() {
+  document.getElementById('about-modal').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('about-modal').classList.remove('open');
+}
+document.getElementById('about-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+initMap().then(() => {
+  updateScoreboard();
+  renderScenarios();
+});
+</script>
+</body>
+</html>
